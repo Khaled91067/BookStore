@@ -18,16 +18,8 @@ namespace BookStore.Areas.Admin.Controllers
 
         public async Task<IActionResult> Index()
         {
-            try
-            {
-                var viewModel = await _dashboardService.GetDashboardDataAsync();
-                return View(viewModel);
-            }
-            catch (Exception ex)
-            {
-                ModelState.AddModelError("", "Error loading dashboard metrics: " + ex.Message);
-                return View(new AdminDashboardVM());
-            }
+            var viewModel = await _dashboardService.GetDashboardDataAsync();
+            return View(viewModel);
         }
     }
 }

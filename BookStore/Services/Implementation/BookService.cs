@@ -208,9 +208,15 @@ namespace BookStore.Services.Implementation
                 return false;
             }
 
+            if (await _context.OrderItems.AnyAsync(oi => oi.BookId == id))
+            {
+                _logger.LogWarning("Cannot delete book {BookId} ('{Title}') because it is referenced by existing orders.", id, book.Title);
+                return false;
+            }
+
             if (!string.IsNullOrEmpty(book.ImageUrl))
             {
-                var path = Path.Combine(_webHostEnvironment.WebRootPath, "images", book.ImageUrl);
+                var path = Path.Combine(_webHostEnvironment.WebRootPath, "Images", "Books", Path.GetFileName(book.ImageUrl));
 
                 if (System.IO.File.Exists(path))
                     System.IO.File.Delete(path);

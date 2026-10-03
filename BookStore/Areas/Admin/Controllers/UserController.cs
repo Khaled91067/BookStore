@@ -31,6 +31,12 @@ namespace BookStore.Areas.Admin.Controllers
         [HttpPost]
         public async Task<IActionResult> Delete(string id)
         {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                ModelState.AddModelError("", "Invalid user ID.");
+                return View("Index", await _userService.GetUsersAsync());
+            }
+
             IdentityResult result = await _userService.DeleteUserByIdAsync(id);
 
             if (!result.Succeeded)
@@ -42,6 +48,8 @@ namespace BookStore.Areas.Admin.Controllers
                 {
                     ModelState.AddModelError("", error.Description);
                 }
+
+                return View("Index", await _userService.GetUsersAsync());
             }
             return RedirectToAction("Index");
         }
@@ -49,6 +57,11 @@ namespace BookStore.Areas.Admin.Controllers
         [HttpPost]
         public async Task<IActionResult> AddToRole(string id, string roleName)
         {
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(roleName))
+            {
+                return NotFound();
+            }
+
             if (!await _userService.AddUserToRoleAsync(id, roleName))
             {
                 return NotFound();
@@ -60,6 +73,11 @@ namespace BookStore.Areas.Admin.Controllers
         [HttpPost]
         public async Task<IActionResult> RemoveFromRole(string id, string roleName)
         {
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(roleName))
+            {
+                return NotFound();
+            }
+
             await _userService.RemoveUserFromRoleAsync(id, roleName);
             return RedirectToAction("Index");
         }
@@ -67,7 +85,13 @@ namespace BookStore.Areas.Admin.Controllers
         [HttpPost]
         public async Task<IActionResult> CreateRole(string roleName)
         {
-            if (!await _userService.CreateRoleAsync(roleName))
+            if (string.IsNullOrWhiteSpace(roleName))
+            {
+                ModelState.AddModelError("", "Role name is required.");
+                return View("Index", await _userService.GetUsersAsync());
+            }
+
+            if (!await _userService.CreateRoleAsync(roleName.Trim()))
             {
                 ModelState.AddModelError("", "role already exists");
                 return View("Index", await _userService.GetUsersAsync());
@@ -86,7 +110,17 @@ namespace BookStore.Areas.Admin.Controllers
         [HttpPost]
         public async Task<IActionResult> DeleteRole(string id)
         {
-            await _userService.DeleteRoleByIdAsync(id);
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                ModelState.AddModelError("", "Invalid role ID.");
+                return View("Index", await _userService.GetUsersAsync());
+            }
+
+            if (!await _userService.DeleteRoleByIdAsync(id))
+            {
+                ModelState.AddModelError("", "Failed to delete role. Role not found.");
+                return View("Index", await _userService.GetUsersAsync());
+            }
             return RedirectToAction("Index");
         }
     }

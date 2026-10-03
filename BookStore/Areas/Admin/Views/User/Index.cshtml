@@ -5,6 +5,10 @@
 }
 
 <div class="container my-4">
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger py-2 mb-4" role="alert"></div>
+    }
     <div class="card shadow-sm mb-5">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h5 class="mb-0"><i class="bi bi-people-fill me-2"></i>Manage Users</h5>
@@ -92,30 +96,33 @@
         <div class="card-header">
             <h5 class="mb-0"><i class="bi bi-shield-lock-fill me-2"></i>Manage Roles</h5>
         </div>
-        <div class="card-body">
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div asp-validation-summary="All" class="alert alert-danger py-2 mb-3" role="alert"></div>
+            }
 
-            <div asp-validation-summary="All" class="alert alert-danger py-2 d-none-if-empty" role="alert"></div>
-
-            <form method="post" asp-action="CreateRole" asp-controller="User" asp-area="Admin" class="row g-3 align-items-center mb-4">
+            <div class="row g-3 align-items-center mb-4">
                 <div class="col-12 col-md-auto">
                     <label for="rolename" class="form-label fw-semibold mb-md-0">Create New Role:</label>
                 </div>
                 <div class="col-12 col-md-4">
-                    <div class="input-group">
-                        <input type="text" name="roleName" class="form-control" id="rolename" placeholder="e.g., Editor, Manager" required />
-                        <button type="submit" class="btn btn-primary">Create Role</button>
-                    </div>
+                    <form method="post" asp-action="CreateRole" asp-controller="User" asp-area="Admin" class="m-0">
+                        <div class="input-group">
+                            <input type="text" name="roleName" class="form-control" id="rolename" placeholder="e.g., Editor, Manager" required />
+                            <button type="submit" class="btn btn-primary">Create Role</button>
+                        </div>
+                    </form>
                 </div>
 
                 @if (!Model.Roles.Any(role => role.Name?.ToLower() == "admin"))
                 {
                     <div class="col-12 col-md-auto ms-md-auto">
-                        <form method="post" asp-action="CreateAdminRole" class="m-0">
+                        <form method="post" asp-action="CreateAdminRole" asp-controller="User" asp-area="Admin" class="m-0">
                             <button type="submit" class="btn btn-info w-100">Setup Admin Role</button>
                         </form>
                     </div>
                 }
-            </form>
+            </div>
 
             <hr />
 

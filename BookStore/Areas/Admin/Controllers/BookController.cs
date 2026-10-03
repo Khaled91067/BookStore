@@ -70,10 +70,16 @@ namespace BookStore.Areas.Admin.Controllers
         {
             if (!await _bookService.DeleteAsync(id))
             {
-                return NotFound();
+                TempData["Error"] = "Book could not be deleted because it is associated with existing orders or does not exist.";
+                if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                {
+                    return LocalRedirect(returnUrl);
+                }
+                return RedirectToAction(nameof(Index));
             }
 
-            if (!string.IsNullOrEmpty(returnUrl))
+            TempData["Success"] = "Book deleted successfully.";
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
             {
                 return LocalRedirect(returnUrl);
             }
