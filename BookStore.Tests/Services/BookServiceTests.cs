@@ -130,6 +130,30 @@ public class BookServiceTests : IDisposable
         Assert.False(result);
     }
 
+    [Fact]
+    public async Task DeleteAsync_BookReferencedByOrders_ReturnsFalseAndDoesNotDelete()
+    {
+        // Arrange
+        var book = new Book { Title = "Ordered Book", Price = 10m, StockQuantity = 5, Description = "", CategoryId = 1, PublisherId = 1 };
+        _context.Books.Add(book);
+        await _context.SaveChangesAsync();
+
+        _context.OrderItems.Add(new OrderItem
+        {
+            BookId = book.BookId,
+            Quantity = 1,
+            Price = 10m
+        });
+        await _context.SaveChangesAsync();
+
+        // Act
+        var result = await _service.DeleteAsync(book.BookId);
+
+        // Assert
+        Assert.False(result);
+        Assert.Equal(1, await _context.Books.CountAsync());
+    }
+
     // ──────────────────────────────────────────────────────────────────
     // SaveAsync
     // ──────────────────────────────────────────────────────────────────

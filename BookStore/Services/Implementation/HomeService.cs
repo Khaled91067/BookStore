@@ -22,11 +22,12 @@ namespace BookStore.Services.Implementation
 
         public async Task<HomeVM> GetHomeDataAsync()
         {
-            return (await _cache.GetOrCreateAsync(HomeDataCacheKey, async entry =>
+            return (await _cache.GetOrCreateAsync(CacheKeys.HomeData, async entry =>
             {
                 entry.SlidingExpiration = TimeSpan.FromMinutes(5);
 
                 var featuredBooks = await _context.Books
+                    .AsNoTracking()
                     .Include(b => b.Category)
                     .Include(b => b.BookAuthors)
                     .ThenInclude(ba => ba.Author)
@@ -34,11 +35,27 @@ namespace BookStore.Services.Implementation
                     .Take(4)
                     .ToListAsync();
 
-                var categories = await _context.Categories
-                    .Include(c => c.Books)
+                var categoryData = await _context.Categories
+                    .AsNoTracking()
+                    .Select(c => new
+                    {
+                        c.CategoryId,
+                        c.Name,
+                        c.ImageUrl,
+                        BookCount = c.Books != null ? c.Books.Count : 0
+                    })
                     .ToListAsync();
 
+                var categories = categoryData.Select(c => new Category
+                {
+                    CategoryId = c.CategoryId,
+                    Name = c.Name,
+                    ImageUrl = c.ImageUrl,
+                    Books = new List<Book>(new Book[c.BookCount])
+                }).ToList();
+
                 var featuredAuthors = await _context.Authors
+                    .AsNoTracking()
                     .Include(a => a.BookAuthors)
                     .Take(4)
                     .ToListAsync();

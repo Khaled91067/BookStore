@@ -127,7 +127,7 @@ namespace BookStore.Services.Implementation
 
                 using (var stream = new FileStream(path, FileMode.Create))
                 {
-                    vm.ImageFile.CopyTo(stream);
+                    await vm.ImageFile.CopyToAsync(stream);
                 }
                 fileName = newFileName;
                 _logger.LogDebug("Book image saved: {ImagePath}", path);
@@ -145,24 +145,21 @@ namespace BookStore.Services.Implementation
                     StockQuantity = vm.StockQuantity,
                     PublisherId = vm.PublisherId
                 };
-                _context.Books.Add(book);
-
-                await _context.SaveChangesAsync();
 
                 foreach (var authorId in vm.SelectedAuthorIds)
                 {
-                    _context.BookAuthors.Add(new BookAuthor
+                    book.BookAuthors.Add(new BookAuthor
                     {
-                        BookId = book.BookId,
                         AuthorId = authorId
                     });
                 }
 
-                _logger.LogInformation("Book created: {BookId} '{Title}'", book.BookId, book.Title);
+                _context.Books.Add(book);
+                _logger.LogInformation("Book created: '{Title}'", book.Title);
             }
             else
             {
-                var book = _context.Books.Find(vm.BookId);
+                var book = await _context.Books.FindAsync(vm.BookId);
 
                 if (book == null)
                 {
@@ -178,8 +175,9 @@ namespace BookStore.Services.Implementation
                 book.StockQuantity = vm.StockQuantity;
                 book.PublisherId = vm.PublisherId;
 
-                var existingAuthors = _context.BookAuthors
-                 .Where(ba => ba.BookId == book.BookId);
+                var existingAuthors = await _context.BookAuthors
+                 .Where(ba => ba.BookId == book.BookId)
+                 .ToListAsync();
 
                 _context.BookAuthors.RemoveRange(existingAuthors);
 
@@ -196,7 +194,7 @@ namespace BookStore.Services.Implementation
             }
 
             await _context.SaveChangesAsync();
-            _cache?.Remove(HomeDataCacheKey);
+            _cache?.Remove(CacheKeys.HomeData);
             return true;
         }
 
@@ -223,7 +221,7 @@ namespace BookStore.Services.Implementation
             _context.Books.Remove(book);
             await _context.SaveChangesAsync();
 
-            _cache?.Remove(HomeDataCacheKey);
+            _cache?.Remove(CacheKeys.HomeData);
 
             _logger.LogInformation("Book deleted: {BookId} '{Title}'", id, book.Title);
             return true;
@@ -232,10 +230,6 @@ namespace BookStore.Services.Implementation
         public async Task<BookDetailsVM?> GetBookDetailsAsync(int id)
         {
             var result = await _context.Books
-                .Include(b => b.Category)
-                .Include(b => b.Publisher)
-                .Include(b => b.BookAuthors)
-                .ThenInclude(ba => ba.Author)
                 .Where(b => b.BookId == id)
                 .Select(b => new BookDetailsVM
                 {
@@ -265,8 +259,8 @@ namespace BookStore.Services.Implementation
 
         public async Task LoadDataAsync(BookVM vm)
         {
-            vm.Categories = _context.Categories.ToList();
-            vm.Publishers = _context.Publishers.ToList();
+            vm.Categories = await _context.Categories.ToListAsync();
+            vm.Publishers = await _context.Publishers.ToListAsync();
             vm.Authors = await _context.Authors
                 .Select(a => new SelectListItem
                 {

@@ -5,16 +5,25 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace BookStore.Tests.Services;
 
-public class UserServiceTests
+public class UserServiceTests : IDisposable
 {
+    private readonly ApplicationDbContext _context;
     private readonly Mock<UserManager<ApplicationUser>> _userManagerMock;
     private readonly Mock<RoleManager<IdentityRole>> _roleManagerMock;
     private readonly UserService _service;
 
     public UserServiceTests()
     {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        _context = new ApplicationDbContext(options);
+
         _userManagerMock = new Mock<UserManager<ApplicationUser>>(
             Mock.Of<IUserStore<ApplicationUser>>(),
             null!, null!, null!, null!, null!, null!, null!, null!);
@@ -26,8 +35,11 @@ public class UserServiceTests
         _service = new UserService(
             _userManagerMock.Object,
             _roleManagerMock.Object,
+            _context,
             NullLogger<UserService>.Instance);
     }
+
+    public void Dispose() => _context.Dispose();
 
     // ──────────────────────────────────────────────────────────────────
     // CreateRoleAsync

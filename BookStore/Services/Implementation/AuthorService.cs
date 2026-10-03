@@ -28,10 +28,10 @@ namespace BookStore.Services.Implementation
 
         public async Task<List<Author>> GetAllAuthorsAsync()
         {
-            return (await _cache.GetOrCreateAsync(AuthorsCacheKey, async entry =>
+            return (await _cache.GetOrCreateAsync(CacheKeys.AuthorsAll, async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30);
-                return await _context.Authors.ToListAsync();
+                return await _context.Authors.AsNoTracking().ToListAsync();
             }))!;
         }
 
@@ -63,8 +63,8 @@ namespace BookStore.Services.Implementation
             _context.Authors.Add(author);
             await _context.SaveChangesAsync();
 
-            _cache.Remove(AuthorsCacheKey);
-            _cache.Remove(HomeDataCacheKey);
+            _cache.Remove(CacheKeys.AuthorsAll);
+            _cache.Remove(CacheKeys.HomeData);
 
             _logger.LogInformation("Author created: {AuthorId} '{AuthorName}'", author.AuthorId, authorName);
         }
@@ -98,8 +98,8 @@ namespace BookStore.Services.Implementation
             _context.Authors.Remove(author);
             await _context.SaveChangesAsync();
 
-            _cache.Remove(AuthorsCacheKey);
-            _cache.Remove(HomeDataCacheKey);
+            _cache.Remove(CacheKeys.AuthorsAll);
+            _cache.Remove(CacheKeys.HomeData);
 
             _logger.LogInformation("Author deleted: {AuthorId} '{AuthorName}'", id, author.Name);
             return true;
@@ -108,6 +108,7 @@ namespace BookStore.Services.Implementation
         public async Task<AuthorDetailsVM?> GetAuthorDetailsAsync(int id)
         {
             var author = await _context.Authors
+                .AsNoTracking()
                 .Include(a => a.BookAuthors)
                 .ThenInclude(ba => ba.Book)
                 .FirstOrDefaultAsync(a => a.AuthorId == id);

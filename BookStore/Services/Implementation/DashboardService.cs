@@ -55,37 +55,23 @@ namespace BookStore.Services.Implementation
                 .Select(o => new RecentOrderVM
                 {
                     OrderId = o.OrderId,
-                    CustomerName = o.User != null
-                        ? (o.User.FirstName + " " + o.User.LastName).Trim()
-                        : "Guest",
+                    CustomerName = o.User == null
+                        ? "Guest"
+                        : (!string.IsNullOrWhiteSpace(o.User.FirstName) || !string.IsNullOrWhiteSpace(o.User.LastName)
+                            ? (o.User.FirstName + " " + (o.User.LastName ?? "")).Trim()
+                            : (!string.IsNullOrWhiteSpace(o.User.UserName) ? o.User.UserName : "Guest")),
                     TotalAmount = o.TotalAmount,
                     OrderDate = o.OrderDate,
-                    PaymentStatus = _context.Payments
-                        .Where(p => p.OrderId == o.OrderId)
+                    PaymentStatus = o.Payments
                         .OrderByDescending(p => p.CreatedAt)
                         .Select(p => p.PaymentStatus.ToString())
                         .FirstOrDefault() ?? "Pending",
-                    PaymentMethod = _context.Payments
-                        .Where(p => p.OrderId == o.OrderId)
+                    PaymentMethod = o.Payments
                         .OrderByDescending(p => p.CreatedAt)
                         .Select(p => p.PaymentMethod.ToString())
                         .FirstOrDefault() ?? "Cash"
                 })
                 .ToListAsync();
-
-            // Fallback: resolve missing customer names via a second query
-            foreach (var order in viewModel.RecentOrders)
-            {
-                if (string.IsNullOrWhiteSpace(order.CustomerName) || order.CustomerName == "Guest")
-                {
-                    var fullOrder = await _context.Orders
-                        .Include(o => o.User)
-                        .FirstOrDefaultAsync(o => o.OrderId == order.OrderId);
-
-                    if (fullOrder?.User != null && !string.IsNullOrWhiteSpace(fullOrder.User.UserName))
-                        order.CustomerName = fullOrder.User.UserName;
-                }
-            }
 
             // 7. Top Selling Books
             viewModel.TopSellingBooks = await _context.OrderItems

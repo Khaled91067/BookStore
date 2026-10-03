@@ -9,14 +9,20 @@ namespace BookStore.Services.Implementation
 {
     public class UserService
     {
-        private UserManager<ApplicationUser> _userManager;
-        private RoleManager<IdentityRole> _roleManager;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly RoleManager<IdentityRole> _roleManager;
+        private readonly ApplicationDbContext _context;
         private readonly ILogger<UserService> _logger;
 
-        public UserService(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, ILogger<UserService> logger)
+        public UserService(
+            UserManager<ApplicationUser> userManager,
+            RoleManager<IdentityRole> roleManager,
+            ApplicationDbContext context,
+            ILogger<UserService> logger)
         {
             _userManager = userManager;
             _roleManager = roleManager;
+            _context = context;
             _logger = logger;
         }
 
@@ -41,9 +47,32 @@ namespace BookStore.Services.Implementation
                 .AsNoTracking()
                 .ToListAsync();
 
-            foreach (var user in users)
+            if (users.Any())
             {
-                user.RoleNames = await _userManager.GetRolesAsync(user);
+                var userIds = users.Select(u => u.Id).ToList();
+
+                var userRoles = await _context.UserRoles
+                    .AsNoTracking()
+                    .Where(ur => userIds.Contains(ur.UserId))
+                    .Join(_context.Roles.AsNoTracking(),
+                          ur => ur.RoleId,
+                          r => r.Id,
+                          (ur, r) => new { ur.UserId, RoleName = r.Name })
+                    .ToListAsync();
+
+                var userRolesLookup = userRoles
+                    .Where(ur => !string.IsNullOrEmpty(ur.RoleName))
+                    .GroupBy(ur => ur.UserId)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => (IList<string>)g.Select(x => x.RoleName!).ToList());
+
+                foreach (var user in users)
+                {
+                    user.RoleNames = userRolesLookup.TryGetValue(user.Id, out var roles)
+                        ? roles
+                        : new List<string>();
+                }
             }
 
             return new UserVM

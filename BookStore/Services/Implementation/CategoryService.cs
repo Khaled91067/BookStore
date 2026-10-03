@@ -27,10 +27,10 @@ namespace BookStore.Services.Implementation
 
         public async Task<List<Category>> GetAllCategoriesAsync()
         {
-            return (await _cache.GetOrCreateAsync(CategoriesCacheKey, async entry =>
+            return (await _cache.GetOrCreateAsync(CacheKeys.CategoriesAll, async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30);
-                return await _context.Categories.ToListAsync();
+                return await _context.Categories.AsNoTracking().ToListAsync();
             }))!;
         }
 
@@ -62,8 +62,8 @@ namespace BookStore.Services.Implementation
             _context.Categories.Add(category);
             await _context.SaveChangesAsync();
 
-            _cache.Remove(CategoriesCacheKey);
-            _cache.Remove(HomeDataCacheKey);
+            _cache.Remove(CacheKeys.CategoriesAll);
+            _cache.Remove(CacheKeys.HomeData);
 
             _logger.LogInformation("Category created: {CategoryId} '{CategoryName}'", category.CategoryId, categoryName);
         }
@@ -97,8 +97,8 @@ namespace BookStore.Services.Implementation
             _context.Categories.Remove(category);
             await _context.SaveChangesAsync();
 
-            _cache.Remove(CategoriesCacheKey);
-            _cache.Remove(HomeDataCacheKey);
+            _cache.Remove(CacheKeys.CategoriesAll);
+            _cache.Remove(CacheKeys.HomeData);
 
             _logger.LogInformation("Category deleted: {CategoryId} '{CategoryName}'", id, category.Name);
             return true;
