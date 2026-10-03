@@ -1,4 +1,4 @@
-﻿using BookStore.Data;
+using BookStore.Data;
 using System.ComponentModel.DataAnnotations;
 
 namespace BookStore.Models
@@ -15,6 +15,8 @@ namespace BookStore.Models
         public string UserId { get; set; } = string.Empty;
         public ApplicationUser? User { get; set; }
         public decimal TotalAmount {  get; set; }
+
+        public Guid IdempotencyKey { get; set; }
 
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
 

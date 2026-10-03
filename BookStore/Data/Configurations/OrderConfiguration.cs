@@ -16,5 +16,11 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
                .WithMany(u => u.Orders)
                .HasForeignKey(o => o.UserId)
                .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property(o => o.IdempotencyKey)
+               .IsRequired();
+
+        builder.HasIndex(o => new { o.UserId, o.IdempotencyKey })
+               .IsUnique();
     }
 }

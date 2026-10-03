@@ -19,6 +19,7 @@ public class OrderServiceTests : IDisposable
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
 
         _context = new ApplicationDbContext(options);
@@ -147,54 +148,119 @@ public class OrderServiceTests : IDisposable
         Assert.Null(result);
     }
 
+    private (ApplicationDbContext Context, OrderService Service, Action Cleanup) CreateRelationalContext()
+    {
+        var dbName = $"BookStore_OrderTest_{Guid.NewGuid():N}";
+        var connectionString = $"Server=(localdb)\\mssqllocaldb;Database={dbName};Trusted_Connection=True;MultipleActiveResultSets=true;ConnectRetryCount=0";
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlServer(connectionString)
+            .Options;
+        var context = new ApplicationDbContext(options);
+        context.Database.EnsureCreated();
+        var userManagerMock = new Mock<UserManager<ApplicationUser>>(
+            Mock.Of<IUserStore<ApplicationUser>>(),
+            null!, null!, null!, null!, null!, null!, null!, null!);
+        var service = new OrderService(context, userManagerMock.Object, NullLogger<OrderService>.Instance);
+        return (context, service, () =>
+        {
+            try { context.Database.EnsureDeleted(); } catch { }
+            context.Dispose();
+        });
+    }
+
     [Fact]
     public async Task PlaceOrder_ValidCart_CreatesOrderAndReturnsId()
     {
-        // Arrange
-        var book = new Book { Title = "Refactoring", Price = 45m, StockQuantity = 5, Description = "", CategoryId = 1, PublisherId = 1 };
-        _context.Books.Add(book);
-        await _context.SaveChangesAsync();
-
-        var cart = new List<OrderItemVM>
+        var (relContext, relService, cleanup) = CreateRelationalContext();
+        try
         {
-            new OrderItemVM { ProductId = book.BookId, Quantity = 2, Price = book.Price, ProductName = book.Title }
-        };
+            var user = new ApplicationUser { Id = "user-1", UserName = "user-1", Email = "user1@example.com" };
+            var category = new Category { Name = "Tech" };
+            var publisher = new Publisher { Name = "Publisher" };
+            relContext.Users.Add(user);
+            relContext.Categories.Add(category);
+            relContext.Publishers.Add(publisher);
+            await relContext.SaveChangesAsync();
 
-        // Act
-        var orderId = await _service.PlaceOrder("user-1", cart);
+            var book = new Book
+            {
+                Title = "Refactoring",
+                Price = 45m,
+                StockQuantity = 5,
+                Description = "",
+                CategoryId = category.CategoryId,
+                PublisherId = publisher.PublisherId
+            };
+            relContext.Books.Add(book);
+            await relContext.SaveChangesAsync();
 
-        // Assert
-        Assert.NotNull(orderId);
-        var order = await _context.Orders.Include(o => o.OrderItems).FirstOrDefaultAsync(o => o.OrderId == orderId);
-        Assert.NotNull(order);
-        Assert.Single(order!.OrderItems);
-        Assert.Equal(90m, order.TotalAmount);
+            var cart = new List<OrderItemVM>
+            {
+                new OrderItemVM { ProductId = book.BookId, Quantity = 2, Price = book.Price, ProductName = book.Title }
+            };
 
-        // Stock should be decremented
-        var updatedBook = await _context.Books.FindAsync(book.BookId);
-        Assert.Equal(3, updatedBook!.StockQuantity);
+            // Act
+            var orderId = await relService.PlaceOrder("user-1", cart);
+
+            // Assert
+            Assert.NotNull(orderId);
+            var order = await relContext.Orders.Include(o => o.OrderItems).FirstOrDefaultAsync(o => o.OrderId == orderId);
+            Assert.NotNull(order);
+            Assert.Single(order!.OrderItems);
+            Assert.Equal(90m, order.TotalAmount);
+
+            // Stock should be decremented
+            var updatedBook = await relContext.Books.AsNoTracking().FirstOrDefaultAsync(b => b.BookId == book.BookId);
+            Assert.NotNull(updatedBook);
+            Assert.Equal(3, updatedBook.StockQuantity);
+        }
+        finally
+        {
+            cleanup();
+        }
     }
 
     [Fact]
     public async Task PlaceOrder_InsufficientStock_ReturnsNull()
     {
-        // Arrange
-        var book = new Book { Title = "Scarce Book", Price = 20m, StockQuantity = 1, Description = "", CategoryId = 1, PublisherId = 1 };
-        _context.Books.Add(book);
-        await _context.SaveChangesAsync();
-
-        var cart = new List<OrderItemVM>
+        var (relContext, relService, cleanup) = CreateRelationalContext();
+        try
         {
-            new OrderItemVM { ProductId = book.BookId, Quantity = 5, Price = book.Price, ProductName = book.Title }
-        };
+            var category = new Category { Name = "Tech" };
+            var publisher = new Publisher { Name = "Publisher" };
+            relContext.Categories.Add(category);
+            relContext.Publishers.Add(publisher);
+            await relContext.SaveChangesAsync();
 
-        // Act
-        var result = await _service.PlaceOrder("user-1", cart);
+            var book = new Book
+            {
+                Title = "Scarce Book",
+                Price = 20m,
+                StockQuantity = 1,
+                Description = "",
+                CategoryId = category.CategoryId,
+                PublisherId = publisher.PublisherId
+            };
+            relContext.Books.Add(book);
+            await relContext.SaveChangesAsync();
 
-        // Assert
-        Assert.Null(result);
-        // No order should have been persisted
-        Assert.Equal(0, await _context.Orders.CountAsync());
+            var cart = new List<OrderItemVM>
+            {
+                new OrderItemVM { ProductId = book.BookId, Quantity = 5, Price = book.Price, ProductName = book.Title }
+            };
+
+            // Act
+            var result = await relService.PlaceOrder("user-1", cart);
+
+            // Assert
+            Assert.Null(result);
+            // No order should have been persisted
+            Assert.Equal(0, await relContext.Orders.CountAsync());
+        }
+        finally
+        {
+            cleanup();
+        }
     }
 
     // ──────────────────────────────────────────────────────────────────
@@ -341,11 +407,132 @@ public class OrderServiceTests : IDisposable
         await _context.SaveChangesAsync();
 
         // Act
-        await _service.UpdatePaymentMethodAsync(order.OrderId, PaymentMethod.Paymob);
+        var result = await _service.UpdatePaymentMethodAsync(order.OrderId, order.UserId, PaymentMethod.Paymob);
 
         // Assert
+        Assert.True(result);
         var updatedPayment = await _context.Payments.FirstOrDefaultAsync(p => p.OrderId == order.OrderId);
         Assert.NotNull(updatedPayment);
         Assert.Equal(PaymentMethod.Paymob, updatedPayment.PaymentMethod);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentMethodAsync_UserDoesNotOwnOrder_ReturnsFalseAndDoesNotModify()
+    {
+        // Arrange
+        var order = new Order { UserId = "victim-user", OrderDate = DateTime.UtcNow, TotalAmount = 100m };
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        var payment = new Payment
+        {
+            OrderId = order.OrderId,
+            Amount = 100m,
+            PaymentStatus = PaymentStatus.Pending,
+            PaymentMethod = PaymentMethod.Cash
+        };
+        _context.Payments.Add(payment);
+        await _context.SaveChangesAsync();
+
+        // Act: Attacker attempts to modify victim's order
+        var result = await _service.UpdatePaymentMethodAsync(order.OrderId, "attacker-user", PaymentMethod.Paymob);
+
+        // Assert
+        Assert.False(result);
+        var originalPayment = await _context.Payments.FirstOrDefaultAsync(p => p.OrderId == order.OrderId);
+        Assert.NotNull(originalPayment);
+        Assert.Equal(PaymentMethod.Cash, originalPayment.PaymentMethod); // Unchanged
+    }
+
+    [Fact]
+    public async Task UpdatePaymentMethodAsync_OrderDoesNotExist_ReturnsFalse()
+    {
+        // Act
+        var result = await _service.UpdatePaymentMethodAsync(9999, "any-user", PaymentMethod.Paymob);
+
+        // Assert
+        Assert.False(result);
+    }
+
+    // ──────────────────────────────────────────────────────────────────
+    // OrderBelongsToUserAsync
+    // ──────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task OrderBelongsToUserAsync_UserOwnsOrder_ReturnsTrue()
+    {
+        // Arrange
+        var order = new Order { UserId = "user-1", OrderDate = DateTime.UtcNow, TotalAmount = 50m };
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        // Act
+        var result = await _service.OrderBelongsToUserAsync(order.OrderId, "user-1");
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public async Task OrderBelongsToUserAsync_UserDoesNotOwnOrder_ReturnsFalse()
+    {
+        // Arrange
+        var order = new Order { UserId = "victim-user", OrderDate = DateTime.UtcNow, TotalAmount = 50m };
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        // Act
+        var result = await _service.OrderBelongsToUserAsync(order.OrderId, "attacker-user");
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public async Task OrderBelongsToUserAsync_OrderDoesNotExist_ReturnsFalse()
+    {
+        // Act
+        var result = await _service.OrderBelongsToUserAsync(9999, "user-1");
+
+        // Assert
+        Assert.False(result);
+    }
+
+    // ──────────────────────────────────────────────────────────────────
+    // PrepareCheckOutVMAsync (Checkout GET IDOR Protection)
+    // ──────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task PrepareCheckOutVMAsync_UserOwnsOrder_ReturnsVM()
+    {
+        // Arrange
+        var user = new ApplicationUser { Id = "user-1", UserName = "testuser", Email = "test@example.com" };
+        var order = new Order { UserId = user.Id, OrderDate = DateTime.UtcNow, TotalAmount = 50m };
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        // Act
+        var vm = await _service.PrepareCheckOutVMAsync(order.OrderId, user);
+
+        // Assert
+        Assert.NotNull(vm);
+        Assert.Equal(order.OrderId, vm.OrderId);
+    }
+
+    [Fact]
+    public async Task PrepareCheckOutVMAsync_UserDoesNotOwnOrder_ReturnsNull()
+    {
+        // Arrange
+        var victim = new ApplicationUser { Id = "victim-user", UserName = "victim" };
+        var attacker = new ApplicationUser { Id = "attacker-user", UserName = "attacker" };
+        var order = new Order { UserId = victim.Id, OrderDate = DateTime.UtcNow, TotalAmount = 50m };
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        // Act: Attacker attempts to prepare VM for victim's order
+        var vm = await _service.PrepareCheckOutVMAsync(order.OrderId, attacker);
+
+        // Assert
+        Assert.Null(vm);
     }
 }

@@ -253,7 +253,10 @@ namespace BookStore.Data
                                 {
                                     UserId = user.Id,
                                     OrderDate = DateTime.UtcNow.AddDays(dto.OrderDateOffsetDays),
-                                    TotalAmount = dto.Payment.Amount
+                                    TotalAmount = dto.Payment.Amount,
+                                    IdempotencyKey = (dto.IdempotencyKey.HasValue && dto.IdempotencyKey.Value != Guid.Empty)
+                                        ? dto.IdempotencyKey.Value
+                                        : Guid.NewGuid()
                                 };
 
                                 await context.Orders.AddAsync(order);
@@ -328,6 +331,7 @@ namespace BookStore.Data
         {
             public string CustomerEmail { get; set; } = string.Empty;
             public int OrderDateOffsetDays { get; set; }
+            public Guid? IdempotencyKey { get; set; }
             public List<OrderItemSeedDto> OrderItems { get; set; } = new();
             public PaymentSeedDto Payment { get; set; } = new();
         }

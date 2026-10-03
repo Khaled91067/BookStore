@@ -30,11 +30,7 @@ namespace BookStore.Controllers
             _logger = logger;
         }
 
-        public IActionResult Index()
-        {
-            return View();
-        }
-
+        [HttpPost]
         [Authorize]
         [EnableRateLimiting("StrictPolicy")]
         public async Task<IActionResult> AddToCart(int bookId, int quantity = 1)
@@ -63,7 +59,7 @@ namespace BookStore.Controllers
             }
 
             var referer = Request.Headers["Referer"].ToString();
-            if (!string.IsNullOrEmpty(referer))
+            if (!string.IsNullOrEmpty(referer) && Url.IsLocalUrl(referer))
             {
                 return Redirect(referer);
             }
@@ -74,9 +70,19 @@ namespace BookStore.Controllers
         public IActionResult Cart()
         {
             var cart = HttpContext.Session.Get<List<OrderItemVM>>("Cart") ?? new List<OrderItemVM>();
+
+            var idempotencyKey = HttpContext.Session.Get<Guid?>("CheckoutIdempotencyKey");
+            if (!idempotencyKey.HasValue || idempotencyKey.Value == Guid.Empty)
+            {
+                idempotencyKey = Guid.NewGuid();
+                HttpContext.Session.Set("CheckoutIdempotencyKey", idempotencyKey.Value);
+            }
+
+            ViewBag.IdempotencyKey = idempotencyKey.Value;
             return View(cart);
         }
 
+        [HttpPost]
         [Authorize]
         public IActionResult RemoveFromCart(int bookId)
         {
@@ -97,22 +103,45 @@ namespace BookStore.Controllers
         [Authorize]
         [HttpPost]
         [EnableRateLimiting("StrictPolicy")]
-        public async Task<IActionResult> PlaceOrder()
+        public async Task<IActionResult> PlaceOrder(Guid? idempotencyKey)
         {
-            var cart = HttpContext.Session.Get<List<OrderItemVM>>("Cart");
-            if (cart == null || !cart.Any())
-            {
-                _logger.LogWarning("PlaceOrder: empty cart for user {UserId}", _userManager.GetUserId(User));
-                TempData["Error"] = "Your cart is empty. Please add items to your cart before placing an order.";
-                return RedirectToAction("Cart");
-            }
-
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId))
             {
                 return Unauthorized();
             }
-            int? orderId = await _orderService.PlaceOrder(userId, cart);
+
+            var sessionKey = HttpContext.Session.Get<Guid?>("CheckoutIdempotencyKey");
+
+            // Server-side source of truth:
+            // Use submitted key if provided and valid, otherwise fallback to session-associated key
+            Guid key = (idempotencyKey.HasValue && idempotencyKey.Value != Guid.Empty)
+                ? idempotencyKey.Value
+                : (sessionKey.HasValue && sessionKey.Value != Guid.Empty ? sessionKey.Value : Guid.Empty);
+
+            if (key == Guid.Empty)
+            {
+                _logger.LogWarning("PlaceOrder rejected: missing or invalid idempotency key for user {UserId}", userId);
+                TempData["Error"] = "Invalid checkout session. Please try again.";
+                return RedirectToAction("Cart");
+            }
+
+            // Security invariant: do not trust arbitrary client GUIDs.
+            // If the key does not match the server session key, it is only accepted if it resolves to an existing order for this user (retry / double-click after session cleared).
+            if (sessionKey.HasValue && sessionKey.Value != Guid.Empty && key != sessionKey.Value)
+            {
+                var existingOrderId = await _orderService.GetExistingOrderIdAsync(userId, key);
+                if (!existingOrderId.HasValue)
+                {
+                    _logger.LogWarning("PlaceOrder rejected: untrusted idempotency key {Key} for user {UserId}", key, userId);
+                    TempData["Error"] = "Invalid checkout attempt. Please try again.";
+                    return RedirectToAction("Cart");
+                }
+            }
+
+            var cart = HttpContext.Session.Get<List<OrderItemVM>>("Cart");
+
+            int? orderId = await _orderService.PlaceOrder(userId, cart, key);
 
             if (!orderId.HasValue)
             {
@@ -122,7 +151,8 @@ namespace BookStore.Controllers
             }
 
             HttpContext.Session.Remove("Cart");
-            return RedirectToAction("Checkout", new { id = orderId });
+            HttpContext.Session.Remove("CheckoutIdempotencyKey");
+            return RedirectToAction("Checkout", new { id = orderId.Value });
         }
 
         [HttpGet]
@@ -143,22 +173,28 @@ namespace BookStore.Controllers
         [Authorize]
         public async Task<IActionResult> Checkout(int id)
         {
-            if (await _orderService.IsOrderPaidAsync(id))
-            {
-                _logger.LogInformation("Checkout: order {OrderId} already paid — redirecting user {UserId}", id, _userManager.GetUserId(User));
-                TempData["Success"] = "This order has already been paid successfully.";
-                return RedirectToAction("ViewOrders");
-            }
-
             var user = await _userManager.GetUserAsync(User);
             if (user == null)
                 return Unauthorized();
+
+            if (!await _orderService.OrderBelongsToUserAsync(id, user.Id))
+            {
+                _logger.LogWarning("Checkout GET: order {OrderId} not found or does not belong to user {UserId}", id, user.Id);
+                return NotFound();
+            }
+
+            if (await _orderService.IsOrderPaidAsync(id))
+            {
+                _logger.LogInformation("Checkout: order {OrderId} already paid — redirecting user {UserId}", id, user.Id);
+                TempData["Success"] = "This order has already been paid successfully.";
+                return RedirectToAction("ViewOrders");
+            }
 
             var vm = await _orderService.PrepareCheckOutVMAsync(id, user);
 
             if (vm == null)
             {
-                _logger.LogWarning("Checkout GET: order {OrderId} not found for user {UserId}", id, user?.Id);
+                _logger.LogWarning("Checkout GET: order {OrderId} not found for user {UserId}", id, user.Id);
                 return NotFound();
             }
 
@@ -170,27 +206,42 @@ namespace BookStore.Controllers
         [EnableRateLimiting("StrictPolicy")]
         public async Task<IActionResult> Checkout(CheckOutVM vm, int orderId)
         {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null)
+                return Unauthorized();
+
+            if (!await _orderService.OrderBelongsToUserAsync(orderId, user.Id))
+            {
+                _logger.LogWarning("Checkout POST: order {OrderId} not found or does not belong to user {UserId}", orderId, user.Id);
+                return NotFound();
+            }
+
             if (await _orderService.IsOrderPaidAsync(orderId))
             {
-                _logger.LogInformation("Checkout POST: order {OrderId} already paid — redirecting user {UserId}", orderId, _userManager.GetUserId(User));
+                _logger.LogInformation("Checkout POST: order {OrderId} already paid — redirecting user {UserId}", orderId, user.Id);
                 TempData["Success"] = "This order has already been paid successfully.";
                 return RedirectToAction("ViewOrders");
             }
 
-            var user = await _userManager.GetUserAsync(User);
-
             if (!ModelState.IsValid)
             {
-                _logger.LogWarning("Checkout POST: invalid model for order {OrderId}, user {UserId}", orderId, user?.Id);
-                return Content("Model Invalid");
+                _logger.LogWarning("Checkout POST: invalid model for order {OrderId}, user {UserId}", orderId, user.Id);
+                if (!await _orderService.ReloadCheckoutOrderItemsAsync(vm, orderId, user.Id))
+                {
+                    _logger.LogWarning("Checkout POST: failed to reload order items for order {OrderId}, user {UserId}", orderId, user.Id);
+                    return NotFound();
+                }
+                return View(vm);
             }
 
-            if (user != null)
+            await _orderService.UpdateUserAddressAsync(user, vm);
+
+            var updated = await _orderService.UpdatePaymentMethodAsync(orderId, user.Id, vm.PaymentMethod);
+            if (!updated)
             {
-                await _orderService.UpdateUserAddressAsync(user, vm);
+                _logger.LogWarning("Checkout POST: failed to update payment method for order {OrderId}, user {UserId}", orderId, user.Id);
+                return NotFound();
             }
-
-            await _orderService.UpdatePaymentMethodAsync(orderId, vm.PaymentMethod);
 
             if (vm.PaymentMethod == PaymentMethod.Cash)
             {
@@ -198,7 +249,7 @@ namespace BookStore.Controllers
             }
             else
             {
-                var checkoutUrl = await _paymobService.CreateIntentionAsync(orderId);
+                var checkoutUrl = await _paymobService.CreateIntentionAsync(orderId, user.Id);
                 return Redirect(checkoutUrl);
             }
         }

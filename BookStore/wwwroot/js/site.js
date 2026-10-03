@@ -34,42 +34,7 @@ document.addEventListener("DOMContentLoaded", function () {
         toast.show();
     });
 
-    // Intercept "Add to Cart" link clicks (Ajax add)
-    $(document).on("click", "a[href*='/Order/AddToCart']", function (e) {
-        e.preventDefault();
-        const url = $(this).attr("href");
-        
-        $.ajax({
-            url: url,
-            type: "GET",
-            headers: {
-                "X-Requested-With": "XMLHttpRequest"
-            },
-            success: function (response) {
-                if (typeof response === "string" && response.indexOf('id="login-submit"') !== -1) {
-                    // Redirected to login page
-                    window.location.href = "/Identity/Account/Login?ReturnUrl=" + encodeURIComponent(window.location.pathname + window.location.search);
-                    return;
-                }
-                
-                if (response.success) {
-                    $(".badge.rounded-pill.bg-success").text(response.cartCount);
-                    showToast(response.message, "success");
-                } else {
-                    showToast(response.message || "Error adding item to cart.", "danger");
-                }
-            },
-            error: function (xhr) {
-                if (xhr.status === 401) {
-                    window.location.href = "/Identity/Account/Login?ReturnUrl=" + encodeURIComponent(window.location.pathname + window.location.search);
-                } else {
-                    showToast("Failed to add book to cart. Please try again.", "danger");
-                }
-            }
-        });
-    });
-
-    // Intercept details page post form submissions
+    // Intercept Add to Cart post form submissions (Ajax add)
     $(document).on("submit", "form[action*='/Order/AddToCart']", function (e) {
         e.preventDefault();
         const form = $(this);

@@ -66,35 +66,40 @@
                     <div class="card checkout-card shadow-sm bg-white p-4 p-lg-5">
                         <h4 class="mb-4 font-outfit fw-bold text-dark border-bottom pb-3">Billing & Shipping Details</h4>
 
+                        @if (!ViewData.ModelState.IsValid)
+                        {
+                            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 mb-3" role="alert"></div>
+                        }
+
                         <div class="row g-3">
                             <div class="col-sm-6">
                                 <label asp-for="FirstName" class="form-label fw-semibold text-secondary small">First Name</label>
                                 <input asp-for="FirstName" class="form-control rounded-3 py-2" placeholder="e.g. John" required />
-                                <span asp-validation-for="FirstName" class="invalid-feedback">Valid first name is required.</span>
+                                <span asp-validation-for="FirstName" class="text-danger small"></span>
                             </div>
 
                             <div class="col-sm-6">
                                 <label asp-for="LastName" class="form-label fw-semibold text-secondary small">Last Name</label>
                                 <input asp-for="LastName" class="form-control rounded-3 py-2" placeholder="e.g. Doe" required />
-                                <span asp-validation-for="LastName" class="invalid-feedback">Valid last name is required.</span>
+                                <span asp-validation-for="LastName" class="text-danger small"></span>
                             </div>
 
                             <div class="col-12">
                                 <label asp-for="Email" class="form-label fw-semibold text-secondary small">Email Address</label>
                                 <input asp-for="Email" type="email" class="form-control rounded-3 py-2" placeholder="you@example.com" required />
-                                <span asp-validation-for="Email" class="invalid-feedback">Please enter a valid email address.</span>
+                                <span asp-validation-for="Email" class="text-danger small"></span>
                             </div>
 
                             <div class="col-12">
                                 <label asp-for="PhoneNumber" class="form-label fw-semibold text-secondary small">Phone Number</label>
                                 <input asp-for="PhoneNumber" class="form-control rounded-3 py-2" placeholder="+20 1xxxxxxxxx" required />
-                                <span asp-validation-for="PhoneNumber" class="invalid-feedback">Please enter a valid phone number.</span>
+                                <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
                             </div>
 
                             <div class="col-12">
                                 <label asp-for="Address" class="form-label fw-semibold text-secondary small">Full Address</label>
                                 <input asp-for="Address" class="form-control rounded-3 py-2" placeholder="1234 Main St, Apartment, City" required />
-                                <span asp-validation-for="Address" class="invalid-feedback">Please enter your shipping address.</span>
+                                <span asp-validation-for="Address" class="text-danger small"></span>
                             </div>
                         </div>
 

@@ -76,70 +76,184 @@ namespace BookStore.Services.Implementation
             return true;
         }
 
-        public async Task<int?> PlaceOrder(string userId, List<OrderItemVM> cart)
+        public Task<int?> PlaceOrder(string userId, List<OrderItemVM> cart)
         {
+            return PlaceOrder(userId, cart, Guid.NewGuid());
+        }
+
+        public async Task<int?> PlaceOrder(string userId, List<OrderItemVM>? cart, Guid idempotencyKey)
+        {
+            if (string.IsNullOrWhiteSpace(userId) || idempotencyKey == Guid.Empty)
+            {
+                _logger.LogWarning("PlaceOrder called with invalid userId or idempotencyKey");
+                return null;
+            }
+
+            // Check for existing order for this user and idempotency key
+            var existingOrder = await _context.Orders
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.UserId == userId && o.IdempotencyKey == idempotencyKey);
+
+            if (existingOrder != null)
+            {
+                _logger.LogInformation("Idempotent hit: existing order {OrderId} returned for user {UserId} with key {Key}",
+                    existingOrder.OrderId, userId, idempotencyKey);
+                return existingOrder.OrderId;
+            }
+
+            // For a genuinely new request, all existing checkout validation must still execute normally:
             if (cart == null || !cart.Any())
             {
                 _logger.LogWarning("PlaceOrder called with empty cart for user {UserId}", userId);
                 return null;
             }
 
+            if (cart.Any(i => i.Quantity <= 0 || i.ProductId <= 0))
+            {
+                _logger.LogWarning("PlaceOrder rejected: invalid quantity or product ID in cart for user {UserId}", userId);
+                return null;
+            }
+
             _logger.LogInformation("Placing order for user {UserId}, {ItemCount} item(s)", userId, cart.Count);
 
-            foreach (var item in cart)
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            try
             {
-                var book = await _context.Books.FindAsync(item.ProductId);
+                var bookIds = cart.Select(c => c.ProductId).Distinct().ToList();
 
-                if (book is null)
+                var books = await _context.Books
+                    .AsNoTracking()
+                    .Where(b => bookIds.Contains(b.BookId))
+                    .ToDictionaryAsync(b => b.BookId);
+
+                foreach (var id in bookIds)
                 {
-                    _logger.LogWarning("PlaceOrder aborted: book {BookId} not found", item.ProductId);
-                    return null;
+                    if (!books.ContainsKey(id))
+                    {
+                        _logger.LogWarning("PlaceOrder aborted: book {BookId} not found", id);
+                        await transaction.RollbackAsync();
+                        return null;
+                    }
                 }
 
-                if (book.StockQuantity < item.Quantity)
+                var consolidatedQuantities = cart
+                    .GroupBy(i => i.ProductId)
+                    .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+
+                foreach (var (bookId, requestedQty) in consolidatedQuantities)
                 {
-                    _logger.LogWarning("PlaceOrder rejected: insufficient stock for book {BookId} '{Title}' (requested {Requested}, available {Available})",
-                        item.ProductId, book.Title, item.Quantity, book.StockQuantity);
-                    return null;
+                    int affected = await _context.Books
+                        .Where(b => b.BookId == bookId && b.StockQuantity >= requestedQty)
+                        .ExecuteUpdateAsync(s => s.SetProperty(b => b.StockQuantity, b => b.StockQuantity - requestedQty));
+
+                    if (affected == 0)
+                    {
+                        var book = books[bookId];
+                        _logger.LogWarning("PlaceOrder rejected: insufficient stock for book {BookId} '{Title}' (requested {Requested}, available {Available})",
+                            bookId, book.Title, requestedQty, book.StockQuantity);
+                        await transaction.RollbackAsync();
+                        return null;
+                    }
                 }
 
-                book.StockQuantity -= item.Quantity;
-            }
-
-            Order order = new Order
-            {
-                OrderDate = DateTime.UtcNow,
-                UserId = userId,
-                OrderItems = new List<OrderItem>()
-            };
-
-            foreach (var item in cart)
-            {
-                order.OrderItems.Add(new OrderItem
+                Order order = new Order
                 {
-                    BookId = item.ProductId,
-                    Quantity = item.Quantity,
-                    Price = item.Price
-                });
+                    OrderDate = DateTime.UtcNow,
+                    UserId = userId,
+                    IdempotencyKey = idempotencyKey,
+                    OrderItems = new List<OrderItem>()
+                };
+
+                foreach (var item in cart)
+                {
+                    var authoritativePrice = books[item.ProductId].Price;
+
+                    if (item.Price != authoritativePrice)
+                    {
+                        _logger.LogInformation("Cart price difference detected for book {BookId} '{Title}': cart price {CartPrice:C}, authoritative price {AuthoritativePrice:C}. Applying authoritative price.",
+                            item.ProductId, books[item.ProductId].Title, item.Price, authoritativePrice);
+                    }
+
+                    order.OrderItems.Add(new OrderItem
+                    {
+                        BookId = item.ProductId,
+                        Quantity = item.Quantity,
+                        Price = authoritativePrice
+                    });
+                }
+
+                order.TotalAmount = order.OrderItems.Sum(i => i.Price * i.Quantity);
+
+                Payment payment = new Payment
+                {
+                    Order = order,
+                    Amount = order.TotalAmount,
+                    PaymentStatus = PaymentStatus.Pending,
+                    PaymentMethod = PaymentMethod.Cash
+                };
+
+                _context.Orders.Add(order);
+                _context.Payments.Add(payment);
+
+                await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+
+                _logger.LogInformation("Order {OrderId} placed for user {UserId}, total {TotalAmount:C}", order.OrderId, userId, order.TotalAmount);
+                return order.OrderId;
             }
-
-            Payment payment = new Payment
+            catch (DbUpdateException dbEx)
             {
-                Order = order,
-                Amount = order.OrderItems.Sum(i => i.Price * i.Quantity),
-                PaymentStatus = PaymentStatus.Pending,
-                PaymentMethod = PaymentMethod.Cash
-            };
+                try
+                {
+                    await transaction.RollbackAsync();
+                }
+                catch (Exception rollbackEx)
+                {
+                    _logger.LogError(rollbackEx, "Transaction rollback failed after DbUpdateException for user {UserId}", userId);
+                }
 
-            order.TotalAmount = order.OrderItems.Sum(i => i.Price * i.Quantity);
+                // Concurrency race: check if the duplicate is for this user and idempotency key
+                var concurrentOrder = await _context.Orders
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(o => o.UserId == userId && o.IdempotencyKey == idempotencyKey);
 
-            _context.Orders.Add(order);
-            _context.Payments.Add(payment);
+                if (concurrentOrder != null)
+                {
+                    _logger.LogInformation("Concurrent duplicate resolved: order {OrderId} returned for user {UserId} with key {Key}",
+                        concurrentOrder.OrderId, userId, idempotencyKey);
+                    return concurrentOrder.OrderId;
+                }
 
-            await _context.SaveChangesAsync();
+                _logger.LogError(dbEx, "DbUpdateException during PlaceOrder for user {UserId}", userId);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    await transaction.RollbackAsync();
+                }
+                catch (Exception rollbackEx)
+                {
+                    _logger.LogError(rollbackEx, "Transaction rollback failed for user {UserId}", userId);
+                }
 
-            _logger.LogInformation("Order {OrderId} placed for user {UserId}, total {TotalAmount:C}", order.OrderId, userId, order.TotalAmount);
-            return order.OrderId;
+                _logger.LogError(ex, "PlaceOrder failed unexpectedly for user {UserId}", userId);
+                return null;
+            }
+        }
+
+        public async Task<int?> GetExistingOrderIdAsync(string userId, Guid idempotencyKey)
+        {
+            if (string.IsNullOrWhiteSpace(userId) || idempotencyKey == Guid.Empty)
+                return null;
+
+            var order = await _context.Orders
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.UserId == userId && o.IdempotencyKey == idempotencyKey);
+
+            return order?.OrderId;
         }
 
         public async Task<CheckOutVM?> PrepareCheckOutVMAsync(int id, ApplicationUser user)
@@ -157,6 +271,7 @@ namespace BookStore.Services.Implementation
             CheckOutVM vm = new CheckOutVM
             {
                 OrderId = order.OrderId,
+                IdempotencyKey = order.IdempotencyKey,
                 Address = user.Address ?? string.Empty,
                 PhoneNumber = user.PhoneNumber ?? string.Empty,
                 Email = user.Email ?? string.Empty,
@@ -174,6 +289,39 @@ namespace BookStore.Services.Implementation
             };
 
             return vm;
+        }
+
+        public async Task<bool> ReloadCheckoutOrderItemsAsync(CheckOutVM vm, int orderId, string userId)
+        {
+            if (orderId <= 0 || string.IsNullOrWhiteSpace(userId))
+            {
+                return false;
+            }
+
+            var order = await _context.Orders
+                .AsNoTracking()
+                .Where(o => o.OrderId == orderId && o.UserId == userId)
+                .Include(o => o.OrderItems)
+                .ThenInclude(i => i.Book)
+                .FirstOrDefaultAsync();
+
+            if (order == null || order.OrderItems == null || !order.OrderItems.Any())
+            {
+                _logger.LogWarning("ReloadCheckoutOrderItemsAsync: order {OrderId} not found, empty, or not owned by user {UserId}", orderId, userId);
+                return false;
+            }
+
+            vm.OrderId = orderId;
+            vm.OrderItems = order.OrderItems.Select(i => new OrderItemVM
+            {
+                ProductId = i.BookId,
+                ProductName = i.Book != null ? i.Book.Title : string.Empty,
+                ImageUrl = i.Book != null ? i.Book.ImageUrl : null,
+                Price = i.Price,
+                Quantity = i.Quantity
+            }).ToList();
+
+            return true;
         }
 
         public async Task<List<OrderVM>> GetUserOrdersAsync(string userId, string? searchTerm)
@@ -219,31 +367,50 @@ namespace BookStore.Services.Implementation
                 .AnyAsync(p => p.OrderId == orderId && p.PaymentStatus == PaymentStatus.Succeeded);
         }
 
-        public async Task UpdatePaymentMethodAsync(int orderId, PaymentMethod method)
+        public async Task<bool> OrderBelongsToUserAsync(int orderId, string userId)
+        {
+            return await _context.Orders
+                .AnyAsync(o => o.OrderId == orderId && o.UserId == userId);
+        }
+
+        public async Task<bool> UpdatePaymentMethodAsync(int orderId, string userId, PaymentMethod method)
         {
             var payment = await _context.Payments
-                .Where(p => p.OrderId == orderId)
+                .Where(p => p.OrderId == orderId && p.Order.UserId == userId)
                 .OrderByDescending(p => p.PaymentId)
                 .FirstOrDefaultAsync();
 
-            if (payment != null)
+            if (payment == null)
             {
-                payment.PaymentMethod = method;
-                await _context.SaveChangesAsync();
+                _logger.LogWarning("UpdatePaymentMethod failed: order {OrderId} not found or does not belong to user {UserId}", orderId, userId);
+                return false;
             }
+
+            payment.PaymentMethod = method;
+            await _context.SaveChangesAsync();
+            return true;
         }
 
         public async Task UpdateUserAddressAsync(ApplicationUser user, CheckOutVM vm)
         {
-            if (user != null)
-            {
-                user.FirstName = vm.FirstName;
-                user.LastName = vm.LastName;
-                user.Address = vm.Address;
-                user.PhoneNumber = vm.PhoneNumber;
+            if (user == null)
+                return;
 
-                await _userManager.UpdateAsync(user);
-            }
+            bool changed =
+                !string.Equals(user.FirstName, vm.FirstName, StringComparison.Ordinal) ||
+                !string.Equals(user.LastName, vm.LastName, StringComparison.Ordinal) ||
+                !string.Equals(user.Address, vm.Address, StringComparison.Ordinal) ||
+                !string.Equals(user.PhoneNumber, vm.PhoneNumber, StringComparison.Ordinal);
+
+            if (!changed)
+                return;
+
+            user.FirstName = vm.FirstName;
+            user.LastName = vm.LastName;
+            user.Address = vm.Address;
+            user.PhoneNumber = vm.PhoneNumber;
+
+            await _userManager.UpdateAsync(user);
         }
     }
 }

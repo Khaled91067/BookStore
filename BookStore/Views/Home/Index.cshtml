@@ -162,9 +162,11 @@
                                 {
                                     @if (book.StockQuantity > 0)
                                     {
-                                        <a asp-controller="Order" asp-action="AddToCart" asp-route-bookId="@book.BookId" class="btn btn-info text-dark fw-bold btn-sm px-4 rounded-pill shadow-sm book-card-btn">
-                                            <i class="bi bi-cart-plus me-1"></i> Add to Cart
-                                        </a>
+                                        <form asp-controller="Order" asp-action="AddToCart" asp-route-bookId="@book.BookId" method="post" class="d-inline">
+                                            <button type="submit" class="btn btn-info text-dark fw-bold btn-sm px-4 rounded-pill shadow-sm book-card-btn">
+                                                <i class="bi bi-cart-plus me-1"></i> Add to Cart
+                                            </button>
+                                        </form>
                                     }
                                     else
                                     {

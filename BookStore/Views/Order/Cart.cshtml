@@ -40,60 +40,61 @@
                     }
                     else
                     {
-                        <form asp-action="PlaceOrder" method="post">
-                            <div class="table-responsive">
-                                <table class="table table-hover align-middle mb-0">
-                                    <thead class="bg-light border-bottom text-uppercase fs-7 tracking-wider text-secondary">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="bg-light border-bottom text-uppercase fs-7 tracking-wider text-secondary">
+                                    <tr>
+                                        <th scope="col" class="ps-4 py-3">Book Name</th>
+                                        <th scope="col" class="py-3">Price</th>
+                                        <th scope="col" class="text-center py-3">Quantity</th>
+                                        <th scope="col" class="py-3">Subtotal</th>
+                                        <th scope="col" class="text-end pe-4 py-3">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in Model)
+                                    {
                                         <tr>
-                                            <th scope="col" class="ps-4 py-3">Book Name</th>
-                                            <th scope="col" class="py-3">Price</th>
-                                            <th scope="col" class="text-center py-3">Quantity</th>
-                                            <th scope="col" class="py-3">Subtotal</th>
-                                            <th scope="col" class="text-end pe-4 py-3">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var item in Model)
-                                        {
-                                            <tr>
-                                                <td class="ps-4 py-3 fw-semibold text-dark">@item.ProductName</td>
-                                                <td class="py-3 text-secondary">@item.Price.ToString("0.00") EGP</td>
-                                                <td class="text-center py-3">
-                                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill fs-6 px-3 py-1 fw-medium">@item.Quantity</span>
-                                                </td>
-                                                <td class="fw-bold text-indigo py-3">
-                                                    @((item.Price * item.Quantity).ToString("0.00")) EGP
-                                                </td>
-                                                <td class="text-end pe-4 py-3">
-                                                    <a asp-action="RemoveFromCart"
-                                                       asp-route-bookId="@item.ProductId"
-                                                       class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                                            <td class="ps-4 py-3 fw-semibold text-dark">@item.ProductName</td>
+                                            <td class="py-3 text-secondary">@item.Price.ToString("0.00") EGP</td>
+                                            <td class="text-center py-3">
+                                                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill fs-6 px-3 py-1 fw-medium">@item.Quantity</span>
+                                            </td>
+                                            <td class="fw-bold text-indigo py-3">
+                                                @((item.Price * item.Quantity).ToString("0.00")) EGP
+                                            </td>
+                                            <td class="text-end pe-4 py-3">
+                                                <form asp-action="RemoveFromCart" asp-route-bookId="@item.ProductId" method="post" class="d-inline">
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
                                                         <i class="bi bi-trash me-1"></i> Remove
-                                                    </a>
-                                                </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="card-footer bg-white border-top p-4">
+                            <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+                                <h4 class="text-secondary font-outfit mb-0 fw-semibold">Order Total:</h4>
+                                <h3 class="text-indigo fw-bold mb-0 display-6 fs-3">@total.ToString("0.00") EGP</h3>
                             </div>
 
-                            <div class="card-footer bg-white border-top p-4">
-                                <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
-                                    <h4 class="text-secondary font-outfit mb-0 fw-semibold">Order Total:</h4>
-                                    <h3 class="text-indigo fw-bold mb-0 display-6 fs-3">@total.ToString("0.00") EGP</h3>
-                                </div>
+                            <div class="d-flex flex-column flex-sm-row justify-content-end gap-3">
+                                <a asp-action="Index" asp-controller="UserBook" class="btn btn-outline-secondary rounded-pill px-4 py-2 order-2 order-sm-1">
+                                    <i class="bi bi-arrow-left me-1"></i> Continue Shopping
+                                </a>
 
-                                <div class="d-flex flex-column flex-sm-row justify-content-end gap-3">
-                                    <a asp-action="Index" asp-controller="UserBook" class="btn btn-outline-secondary rounded-pill px-4 py-2 order-2 order-sm-1">
-                                        <i class="bi bi-arrow-left me-1"></i> Continue Shopping
-                                    </a>
-
-                                    <button type="submit" class="btn btn-info text-dark fw-bold rounded-pill px-5 py-2 shadow-sm order-1 order-sm-2">
+                                <form asp-action="PlaceOrder" method="post" class="order-1 order-sm-2">
+                                    <input type="hidden" name="idempotencyKey" value="@ViewBag.IdempotencyKey" />
+                                    <button type="submit" class="btn btn-info text-dark fw-bold rounded-pill px-5 py-2 shadow-sm w-100">
                                         Place Order <i class="bi bi-arrow-right ms-1"></i>
                                     </button>
-                                </div>
+                                </form>
                             </div>
-                        </form>
+                        </div>
                     }
                 </div>
             </div>
