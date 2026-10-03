@@ -350,6 +350,142 @@ public class PaymobServiceTests : IDisposable
         Assert.Equal("original-txn", existing.TransactionId);
     }
 
+    // ──────────────────────────────────────────────────────────────────
+    // ProcessDevelopmentRedirectAsync (Development-only fallback; shares core with webhook)
+    // ──────────────────────────────────────────────────────────────────
+
+    private async Task<(Order order, Payment payment)> SeedPendingPaymentAsync(
+        string providerReference = "5555:secret", PaymentStatus status = PaymentStatus.Pending, string userId = "user-1")
+    {
+        var order = new Order { UserId = userId, OrderDate = DateTime.UtcNow, TotalAmount = 50m };
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        var payment = new Payment
+        {
+            OrderId = order.OrderId,
+            Amount = 50m,
+            PaymentStatus = status,
+            PaymentMethod = PaymentMethod.Paymob,
+            ProviderReference = providerReference,
+            TransactionId = status == PaymentStatus.Succeeded ? "original-txn" : null
+        };
+        _context.Payments.Add(payment);
+        await _context.SaveChangesAsync();
+        return (order, payment);
+    }
+
+    private static PaymobTransactionDto Txn(long paymobOrderId = 5555, bool success = true, bool pending = false,
+        long amountCents = 5000, string currency = "EGP", long id = 424242) => new()
+    {
+        Id = id,
+        AmountCents = amountCents,
+        Currency = currency,
+        Success = success,
+        Pending = pending,
+        Order = new PaymobOrderDto { Id = paymobOrderId }
+    };
+
+    private async Task<Payment> ReloadAsync(Payment p)
+    {
+        _context.ChangeTracker.Clear();
+        return await _context.Payments.AsNoTracking().FirstAsync(x => x.PaymentId == p.PaymentId);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_SuccessfulTransaction_MarksPaymentSucceeded()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(), order.OrderId, "user-1");
+
+        var updated = await ReloadAsync(payment);
+        Assert.Equal(PaymentStatus.Succeeded, updated.PaymentStatus);
+        Assert.Equal("424242", updated.TransactionId);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_PendingTransaction_RemainsPending()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(success: false, pending: true), order.OrderId, "user-1");
+
+        Assert.Equal(PaymentStatus.Pending, (await ReloadAsync(payment)).PaymentStatus);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_FailedTransaction_DoesNotSucceed()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(success: false), order.OrderId, "user-1");
+
+        Assert.NotEqual(PaymentStatus.Succeeded, (await ReloadAsync(payment)).PaymentStatus);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_WrongAmount_RemainsPending()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(amountCents: 100), order.OrderId, "user-1");
+
+        Assert.Equal(PaymentStatus.Pending, (await ReloadAsync(payment)).PaymentStatus);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_WrongCurrency_RemainsPending()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(currency: "USD"), order.OrderId, "user-1");
+
+        Assert.Equal(PaymentStatus.Pending, (await ReloadAsync(payment)).PaymentStatus);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_UnknownPaymobOrderId_DoesNotModifyPayment()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(paymobOrderId: 9999), order.OrderId, "user-1");
+
+        Assert.Equal(PaymentStatus.Pending, (await ReloadAsync(payment)).PaymentStatus);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_AlreadySucceeded_IsNotProcessedAgain()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync(status: PaymentStatus.Succeeded);
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(id: 777777), order.OrderId, "user-1");
+
+        var existing = await ReloadAsync(payment);
+        Assert.Equal(PaymentStatus.Succeeded, existing.PaymentStatus);
+        Assert.Equal("original-txn", existing.TransactionId);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_OtherUsersOrder_DoesNotModifyPayment()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(), order.OrderId, "attacker-user");
+
+        Assert.Equal(PaymentStatus.Pending, (await ReloadAsync(payment)).PaymentStatus);
+    }
+
+    [Fact]
+    public async Task ProcessDevelopmentRedirectAsync_RedirectOrderIdDiffersFromPaymentOrder_DoesNotModifyPayment()
+    {
+        var (order, payment) = await SeedPendingPaymentAsync();
+
+        await _service.ProcessDevelopmentRedirectAsync(Txn(), order.OrderId + 1000, "user-1");
+
+        Assert.Equal(PaymentStatus.Pending, (await ReloadAsync(payment)).PaymentStatus);
+    }
+
     [Fact]
     public void BillingDataDto_SerializesAllRequiredPaymobFields()
     {

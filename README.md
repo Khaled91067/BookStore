@@ -137,6 +137,37 @@ The application seeds default roles, an administrator account, and sample catalo
 
 For detailed setup instructions, see **docs/GETTING_STARTED_AND_CONFIGURATION.md**.
 
+### Local Paymob Testing
+
+The project supports a Development-only payment callback so the Paymob
+checkout flow can be tested locally without exposing the application
+through a public tunnel.
+
+Development:
+
+```text
+Paymob Checkout
+→ Browser Redirect
+→ /Payment/PaymentResult
+→ Development validation (redirect HMAC + amount, currency, order, user)
+→ Payment status update
+```
+
+Production:
+
+```text
+Paymob
+→ /Payment/Webhook
+→ HMAC validation
+→ Payment processing
+→ Database
+```
+
+The Development callback is intentionally disabled as a payment-confirmation
+mechanism outside the Development environment.
+
+> **Security boundary:** In Development, payment status can be processed from the Paymob browser callback because the real Paymob server-to-server webhook cannot reach localhost. Production payment confirmation must rely on the verified Paymob webhook and HMAC validation. The Development flow is a testing convenience, not production-grade payment verification. Keep `ASPNETCORE_ENVIRONMENT` set to `Production` in any deployed environment, and keep `Paymob:Hmac` / `Paymob:SecretKey` in user-secrets or environment variables (never in source control). The Development redirect is also HMAC-verified, so `Paymob:Hmac` must be configured locally.
+
 ---
 
 ## ☁️ Deployment

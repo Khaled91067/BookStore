@@ -234,6 +234,21 @@ namespace BookStore.Services.Implementation
             await ProcessTransactionAsync(webhook.Obj, "Real Paymob webhook", null, null);
         }
 
+        /// <summary>
+        /// DEVELOPMENT ONLY. The caller (PaymentController.PaymentResult) must have verified the
+        /// environment and the redirect HMAC. Applies the same rules as the webhook, additionally
+        /// scoped to the given local order and user.
+        /// </summary>
+        public async Task ProcessDevelopmentRedirectAsync(PaymobTransactionDto transaction, int orderId, string userId)
+        {
+            if (transaction == null || orderId <= 0 || string.IsNullOrWhiteSpace(userId))
+            {
+                _logger.LogWarning("Development redirect processing rejected: missing transaction, order or user");
+                return;
+            }
+
+            await ProcessTransactionAsync(transaction, "Development redirect", orderId, userId);
+        }
 
         private async Task ProcessTransactionAsync(PaymobTransactionDto txn, string source, int? expectedOrderId, string? expectedUserId)
         {

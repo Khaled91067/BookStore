@@ -9,6 +9,8 @@ namespace BookStore.Services.Interfaces
 
         Task ProcessWebhookAsync(PaymobWebHookDto webhook);
 
+        /// <summary>Development-only: processes a pre-verified Paymob browser redirect using the same rules as the webhook.</summary>
+        Task ProcessDevelopmentRedirectAsync(PaymobTransactionDto transaction, int orderId, string userId);
 
 
         Task<OrderVM?> GetPaymentResultAsync(int orderId, string userId);
