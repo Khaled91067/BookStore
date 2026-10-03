@@ -5,13 +5,15 @@ using BookStore.Models;
 using BookStore.Services.Interfaces;
 using BookStore.ViewModels;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 
-namespace BookStore.Services.Implementaion
+namespace BookStore.Services.Implementation
 {
     public class PaymobService : IPaymobService
     {
+        private static readonly ConcurrentDictionary<int, SemaphoreSlim> _orderLocks = new();
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
         private readonly ApplicationDbContext _context;

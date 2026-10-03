@@ -3,12 +3,10 @@ using BookStore.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace BookStore.Services.Implementaion
+namespace BookStore.Services.Implementation
 {
     public class CategoryService
     {
-        private const string CategoriesCacheKey = "Categories_All";
-        private const string HomeDataCacheKey = "Home_Data";
 
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _webHostEnvironment;

@@ -1,6 +1,6 @@
 using BookStore.Data;
 using BookStore.Models;
-using BookStore.Services.Implementaion;
+using BookStore.Services.Implementation;
 using BookStore.Services.Interfaces;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
@@ -54,17 +54,6 @@ namespace BookStore.Extensions
                     await context.HttpContext.Response.WriteAsync(
                         "{\"error\": \"Too many requests. Please try again later.\"}", cancellationToken: token);
                 };
-
-                options.AddPolicy("GlobalPolicy", httpContext =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
-                        factory: _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = 100,
-                            Window = TimeSpan.FromMinutes(1),
-                            QueueLimit = 5,
-                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst
-                        }));
 
                 options.AddPolicy("StrictPolicy", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(

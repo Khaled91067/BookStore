@@ -1,14 +1,13 @@
 using BookStore.Data;
 using BookStore.DTOs.Paymob;
 using BookStore.Models;
-using BookStore.Services.Implementaion;
+using BookStore.Services.Implementation;
 using BookStore.Services.Interfaces;
 using BookStore.ViewModels;
-using Microsoft.AspNetCore;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
-using System.Text;
 using System.Text.Json;
 
 namespace BookStore.Controllers

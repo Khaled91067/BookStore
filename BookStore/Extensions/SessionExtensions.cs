@@ -1,7 +1,7 @@
 using Microsoft.IdentityModel.Tokens;
 using System.Text.Json;
 
-namespace BookStore.Models
+namespace BookStore.Extensions
 {
     public static class SessionExtensions
     {

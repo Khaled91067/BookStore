@@ -1,17 +1,14 @@
 using BookStore.Data;
 using BookStore.Models;
 using BookStore.ViewModels;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
-namespace BookStore.Services.Implementaion
+namespace BookStore.Services.Implementation
 {
     public class BookService
     {
-        private const string HomeDataCacheKey = "Home_Data";
 
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _webHostEnvironment;

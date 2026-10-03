@@ -4,7 +4,7 @@ using BookStore.ViewModels;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace BookStore.Services.Implementaion
+namespace BookStore.Services.Implementation
 {
     public class OrderService
     {

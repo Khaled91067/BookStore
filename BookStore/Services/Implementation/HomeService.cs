@@ -4,11 +4,10 @@ using BookStore.ViewModels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace BookStore.Services.Implementaion
+namespace BookStore.Services.Implementation
 {
     public class HomeService
     {
-        private const string HomeDataCacheKey = "Home_Data";
 
         private readonly ApplicationDbContext _context;
         private readonly ILogger<HomeService> _logger;

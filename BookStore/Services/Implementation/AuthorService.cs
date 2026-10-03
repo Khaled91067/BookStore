@@ -4,12 +4,10 @@ using BookStore.ViewModels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace BookStore.Services.Implementaion
+namespace BookStore.Services.Implementation
 {
     public class AuthorService
     {
-        private const string AuthorsCacheKey = "Authors_All";
-        private const string HomeDataCacheKey = "Home_Data";
 
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _webHostEnvironment;

@@ -1,6 +1,7 @@
 using BookStore.Data;
+using BookStore.Extensions;
 using BookStore.Models;
-using BookStore.Services.Implementaion;
+using BookStore.Services.Implementation;
 using BookStore.Services.Interfaces;
 using BookStore.ViewModels;
 using Microsoft.AspNetCore.Authorization;

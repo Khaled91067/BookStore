@@ -3,7 +3,7 @@ using BookStore.Models;
 using BookStore.ViewModels;
 using Microsoft.EntityFrameworkCore;
 
-namespace BookStore.Services.Implementaion
+namespace BookStore.Services.Implementation
 {
     public class DashboardService
     {

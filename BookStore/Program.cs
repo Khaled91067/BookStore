@@ -1,5 +1,6 @@
 using BookStore.Extensions;
 using BookStore.Middleware;
+using Microsoft.AspNetCore.Mvc;
 using Serilog;
 
 namespace BookStore
@@ -30,7 +31,10 @@ namespace BookStore
                 builder.Services.AddMemoryCache();
                 builder.Services.AddRateLimitingPolicies();
                 builder.Services.AddApplicationServices();
-                builder.Services.AddControllersWithViews();
+                builder.Services.AddControllersWithViews(options =>
+                {
+                    options.Filters.Add<AutoValidateAntiforgeryTokenAttribute>();
+                });
                 builder.Services.AddSession(option => option.IdleTimeout = TimeSpan.FromMinutes(30));
 
                 var app = builder.Build();
