@@ -38,6 +38,7 @@ namespace BookStore.Extensions
             services.AddScoped<DashboardService>();
             services.AddScoped<HomeService>();
             services.AddHttpClient<IPaymobService, PaymobService>();
+            services.AddScoped<IPaymobHmacValidator, PaymobHmacValidator>();
 
             return services;
         }

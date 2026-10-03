@@ -229,6 +229,8 @@ namespace BookStore.Data.Migrations
 
                     b.HasIndex("OrderId");
 
+                    b.HasIndex("ProviderReference");
+
                     b.ToTable("Payments");
                 });
 

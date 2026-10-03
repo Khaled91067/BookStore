@@ -23,6 +23,8 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.ProviderReference)
                .HasMaxLength(255);
 
+        builder.HasIndex(p => p.ProviderReference);
+
         builder.Property(p => p.TransactionId)
                .HasMaxLength(255);
 

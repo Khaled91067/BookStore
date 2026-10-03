@@ -13,16 +13,19 @@ namespace BookStore.DTOs.Paymob
         [JsonPropertyName("payment_methods")]
         public int[] PaymentMethods { get; set; } = Array.Empty<int>();
 
+        [JsonPropertyName("items")]
+        public List<PaymobItemDto> Items { get; set; } = new();
+
         [JsonPropertyName("billing_data")]
         public BillingDataDto BillingData { get; set; } = null!;
+
+        [JsonPropertyName("special_reference")]
+        public string SpecialReference { get; set; } = string.Empty;
 
         [JsonPropertyName("notification_url")]
         public string NotificationUrl { get; set; } = string.Empty;
 
-
         [JsonPropertyName("redirection_url")]
         public string RedirectionUrl { get; set; } = string.Empty;
-
-
     }
 }

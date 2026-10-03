@@ -12,8 +12,6 @@ namespace BookStore.ViewModels
 
         public string CustomerName { get; set; } = string.Empty;
 
-        public IEnumerable<BookVM> Books { get; set; } = Enumerable.Empty<BookVM>();
-
         public string TransactionId { get; set; } = string.Empty;
         public PaymentStatus PaymentStatus { get; set; }
         public PaymentMethod PaymentMethod { get; set; }

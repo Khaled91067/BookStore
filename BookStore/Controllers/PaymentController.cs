@@ -16,20 +16,25 @@ namespace BookStore.Controllers
     public class PaymentController : Controller
     {
         private readonly IPaymobService _paymobService;
-        private readonly IConfiguration _configuration;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IPaymobHmacValidator _hmacValidator;
         private readonly ILogger<PaymentController> _logger;
 
         public PaymentController(
-            IConfiguration configuration,
             IPaymobService paymobService,
+            UserManager<ApplicationUser> userManager,
+            IPaymobHmacValidator hmacValidator,
             ILogger<PaymentController> logger)
         {
-            _configuration = configuration;
             _paymobService = paymobService;
+            _userManager = userManager;
+            _hmacValidator = hmacValidator;
             _logger = logger;
         }
 
-        public async Task<IActionResult> PaymentResult(int? orderId, string? success, string? id, string? pending)
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> PaymentResult(int? orderId)
         {
             if (orderId == null)
             {
@@ -37,39 +42,53 @@ namespace BookStore.Controllers
                 return RedirectToAction("ViewOrders", "Order");
             }
 
-            if (!string.IsNullOrEmpty(success))
-            {
-                await _paymobService.UpdatePaymentStatusFromCallbackAsync(orderId.Value, success, id, pending);
-            }
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null)
+                return Unauthorized();
 
-            var vm = await _paymobService.GetPaymentResultAsync(orderId.Value);
+
+            var vm = await _paymobService.GetPaymentResultAsync(orderId.Value, user.Id);
 
             if (vm == null)
             {
-                _logger.LogWarning("PaymentResult: no payment found for order {OrderId}", orderId);
-                return RedirectToAction("ViewOrders", "Order");
+                _logger.LogWarning("PaymentResult: payment/order {OrderId} not found or does not belong to user {UserId}", orderId.Value, user.Id);
+                return NotFound();
             }
 
             return View(vm);
         }
 
         [HttpPost]
-        public async Task<IActionResult> Webhook()
+        [IgnoreAntiforgeryToken]
+        public async Task<IActionResult> Webhook([FromQuery] string? hmac)
         {
+            if (string.IsNullOrWhiteSpace(hmac))
+            {
+                _logger.LogWarning("Webhook rejected: missing HMAC parameter");
+                return Unauthorized();
+            }
+
             using var reader = new StreamReader(Request.Body);
             var body = await reader.ReadToEndAsync();
 
             var webhook = JsonSerializer.Deserialize<PaymobWebHookDto>(body);
 
-            if (webhook is null)
+            if (webhook?.Obj is null)
             {
-                _logger.LogWarning("Webhook: received null or malformed payload");
+                _logger.LogWarning("Webhook rejected: received null or malformed payload");
                 return BadRequest();
+            }
+
+            if (!_hmacValidator.Validate(webhook.Obj, hmac))
+            {
+                _logger.LogWarning("Webhook rejected: HMAC signature validation failed");
+                return Unauthorized();
             }
 
             await _paymobService.ProcessWebhookAsync(webhook);
 
             return Ok();
         }
+
     }
 }

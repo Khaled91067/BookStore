@@ -5,12 +5,12 @@ namespace BookStore.Services.Interfaces
 {
     public interface IPaymobService
     {
-        Task<string> CreateIntentionAsync(int orderId);
+        Task<string> CreateIntentionAsync(int orderId, string userId);
 
         Task ProcessWebhookAsync(PaymobWebHookDto webhook);
 
-        Task<OrderVM?> GetPaymentResultAsync(int orderId);
 
-        Task<bool> UpdatePaymentStatusFromCallbackAsync(int orderId, string? success, string? id, string? pending);
+
+        Task<OrderVM?> GetPaymentResultAsync(int orderId, string userId);
     }
 }

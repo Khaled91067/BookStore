@@ -56,7 +56,7 @@
                     <p class="card-text text-muted fs-5">Sorry, an error occurred while processing your payment. Please try again or check your card details.</p>
                     <hr class="my-4 text-muted">
                     <a asp-controller="Order" asp-action="Checkout" asp-route-id="@Model.OrderId" class="btn btn-danger w-100 rounded-pill py-2 mb-3 fw-bold">Try Again</a>
-                    <a asp-controller="Cart" asp-action="Index" class="btn btn-outline-secondary w-100 rounded-pill py-2 fw-bold">Return to Cart</a>
+                    <a asp-controller="Order" asp-action="Cart" class="btn btn-outline-secondary w-100 rounded-pill py-2 fw-bold">Return to Cart</a>
                 </div>
             </div>
         }
