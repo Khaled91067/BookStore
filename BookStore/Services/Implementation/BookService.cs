@@ -105,6 +105,7 @@ namespace BookStore.Services.Implementation
                 vm.CategoryId = book.CategoryId;
                 vm.StockQuantity = book.StockQuantity;
                 vm.PublisherId = book.PublisherId;
+                vm.ISBN = book.ISBN;
 
                 vm.SelectedAuthorIds = book.BookAuthors
                     .Select(ba => ba.AuthorId)
@@ -121,7 +122,10 @@ namespace BookStore.Services.Implementation
 
             if (vm.ImageFile != null)
             {
-                var uploadsFolder = Path.Combine(_webHostEnvironment.WebRootPath, "Images/Books");
+                var uploadsFolder = Path.Combine(_webHostEnvironment.WebRootPath, "Images", "Books");
+                if (!Directory.Exists(uploadsFolder))
+                    Directory.CreateDirectory(uploadsFolder);
+
                 var newFileName = Guid.NewGuid().ToString() + "_" + vm.ImageFile.FileName;
                 string path = Path.Combine(uploadsFolder, newFileName);
 
@@ -143,7 +147,8 @@ namespace BookStore.Services.Implementation
                     CategoryId = vm.CategoryId,
                     Description = vm.Description,
                     StockQuantity = vm.StockQuantity,
-                    PublisherId = vm.PublisherId
+                    PublisherId = vm.PublisherId,
+                    ISBN = vm.ISBN
                 };
 
                 foreach (var authorId in vm.SelectedAuthorIds)
@@ -174,6 +179,7 @@ namespace BookStore.Services.Implementation
                 book.CategoryId = vm.CategoryId;
                 book.StockQuantity = vm.StockQuantity;
                 book.PublisherId = vm.PublisherId;
+                book.ISBN = vm.ISBN;
 
                 var existingAuthors = await _context.BookAuthors
                  .Where(ba => ba.BookId == book.BookId)

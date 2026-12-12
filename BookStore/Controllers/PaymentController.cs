@@ -72,6 +72,7 @@ namespace BookStore.Controllers
         }
 
         [HttpPost]
+        [DisableRateLimiting]
         [IgnoreAntiforgeryToken]
         public async Task<IActionResult> Webhook([FromQuery] string? hmac)
         {

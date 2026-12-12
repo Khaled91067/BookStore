@@ -81,7 +81,7 @@ namespace BookStore.Extensions
             var loggerFactory = services.GetRequiredService<ILoggerFactory>();
             var dbLogger = loggerFactory.CreateLogger("BookStore.Data.DbInitializer");
 
-            await DbInitializer.SeedDataAsync(context, userManager, roleManager, dbLogger);
+            await DbInitializer.SeedDataAsync(context, userManager, roleManager, dbLogger, app.Environment.ContentRootPath);
         }
     }
 }

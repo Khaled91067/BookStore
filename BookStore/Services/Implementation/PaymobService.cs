@@ -152,7 +152,14 @@ namespace BookStore.Services.Implementation
 
                 request.Headers.Add("Authorization", $"Token {secretKey}");
 
-                var baseUrl = (_configuration["Paymob:BaseUrl"] ?? "https://bookstore.khaled303.dev").TrimEnd('/');
+                var configuredBaseUrl = _configuration["Paymob:BaseUrl"];
+                if (string.IsNullOrWhiteSpace(configuredBaseUrl))
+                {
+                    _logger.LogError("Paymob:BaseUrl configuration is missing or empty");
+                    throw new InvalidOperationException("Paymob:BaseUrl configuration is missing or empty.");
+                }
+
+                var baseUrl = configuredBaseUrl.TrimEnd('/');
 
                 var body = new CreateIntentionRequestDto
                 {

@@ -12,14 +12,15 @@ namespace BookStore.Data
 {
     public static class DbInitializer
     {
-        public static async Task SeedDataAsync(ApplicationDbContext context, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, ILogger logger)
+        public static async Task SeedDataAsync(ApplicationDbContext context, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, ILogger logger, string? contentRootPath = null)
         {
             logger.LogInformation("Applying pending database migrations");
             await context.Database.MigrateAsync();
             logger.LogInformation("Database migration complete");
 
             var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            string seedDataPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "SeedData");
+            var rootPath = string.IsNullOrWhiteSpace(contentRootPath) ? Directory.GetCurrentDirectory() : contentRootPath;
+            string seedDataPath = Path.Combine(rootPath, "Data", "SeedData");
 
             // 1. Seed Categories
             string categoriesPath = Path.Combine(seedDataPath, "categories.json");

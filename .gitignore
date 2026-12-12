@@ -427,3 +427,8 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Production secrets & runtime data (IIS / MonsterASP.NET)
+appsettings.Production.json
+BookStore/App_Data/
+BookStore/logs/

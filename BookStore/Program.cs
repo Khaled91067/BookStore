@@ -1,5 +1,7 @@
 using BookStore.Extensions;
 using BookStore.Middleware;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Serilog;
 
@@ -26,6 +28,22 @@ namespace BookStore
                        .ReadFrom.Services(services)
                        .Enrich.FromLogContext());
 
+                // Persist DataProtection keys to local filesystem so IIS app-pool recycles
+                // do not invalidate auth cookies or antiforgery tokens
+                var keysDirectory = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys");
+                Directory.CreateDirectory(keysDirectory);
+                builder.Services.AddDataProtection()
+                    .PersistKeysToFileSystem(new DirectoryInfo(keysDirectory))
+                    .SetApplicationName("BookStore");
+
+                // Support reverse-proxy headers (scheme & client IP) behind IIS / CDN
+                builder.Services.Configure<ForwardedHeadersOptions>(options =>
+                {
+                    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                    options.KnownIPNetworks.Clear();
+                    options.KnownProxies.Clear();
+                });
+
                 // Register services
                 builder.Services.AddDatabaseAndIdentityServices(builder.Configuration);
                 builder.Services.AddMemoryCache();
@@ -40,6 +58,7 @@ namespace BookStore
                 var app = builder.Build();
 
                 // Middleware Pipeline
+                app.UseForwardedHeaders();
                 app.UseMiddleware<ExceptionHandlingMiddleware>();
                 app.UseSerilogRequestLogging(opts =>
                 {
@@ -57,6 +76,7 @@ namespace BookStore
                 }
 
                 app.UseHttpsRedirection();
+                app.UseStaticFiles();
                 app.UseRouting();
                 app.UseRateLimiter();
                 app.UseAuthentication();

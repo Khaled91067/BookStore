@@ -38,11 +38,13 @@ https://developers.paymob.com/paymob-docs/need-help/faq/test-credentials
 
 - 🛍️ Customer storefront with search, filtering, pagination, and product details.
 - 🛒 Session-based shopping cart with stock validation.
+- 🔒 Checkout idempotency protection against duplicate orders.
 - 💳 Paymob payment integration using the Intention API and Webhooks.
 - 💵 Cash on Delivery checkout option.
 - 🔐 ASP.NET Core Identity with role-based authorization.
 - ⚙️ Administrative portal for managing books, categories, authors, roles, and users.
-- ⚡ Rate limiting, structured logging, exception handling, and PII masking.
+- ⚡ In-memory caching for catalog and storefront data.
+- 🛡️ Rate limiting, structured logging, exception handling, and PII masking.
 
 ---
 
@@ -54,11 +56,12 @@ https://developers.paymob.com/paymob-docs/need-help/faq/test-credentials
 | Data Access | Entity Framework Core | ORM & LINQ |
 | Database | SQL Server / LocalDB | Data persistence |
 | Identity | ASP.NET Core Identity | Authentication & Authorization |
+| Caching | In-Memory Cache (IMemoryCache) | Storefront & catalog caching |
 | Logging | Serilog | Structured logging |
 | Payments | Paymob API | Online payments |
 | Rate Limiting | ASP.NET Core RateLimiter | Request throttling |
 | Testing | xUnit & Moq | Unit testing |
-| CI/CD | GitHub Actions & Azure App Service | Build, test, deployment |
+| CI/CD | GitHub Actions & MonsterASP.NET (IIS) | Build, test, Web Deploy |
 
 ---
 
@@ -68,14 +71,15 @@ BookStore follows a layered architecture separating presentation, business logic
 
 ```mermaid
 graph TD
-    Presentation["Presentation"] --> Services["Business Logic"]
+    Client["HTTP Request"] --> Middleware["Middleware"]
+    Middleware --> Presentation["Presentation"]
+    Presentation --> Services["Business Logic"]
     Services --> Data["Data Access"]
     Services --> External["Paymob API"]
     Data --> DB[("SQL Server")]
-    Presentation --> Middleware["Middleware"]
 ```
 
-See **docs/ARCHITECTURE_OVERVIEW.md** for more details.
+See [**docs/ARCHITECTURE_OVERVIEW.md**](docs/ARCHITECTURE_OVERVIEW.md) for more details.
 
 ---
 
@@ -93,11 +97,13 @@ BookStore/
 ├── Middleware/      # Custom middleware
 ├── Helpers/         # Helper utilities
 ├── Extensions/      # Dependency injection
-├── Docs/            # Documentation assets
 └── Program.cs       # Application entry point
 
 BookStore.Tests/
+├── Controllers/     # Controller tests
 └── Services/        # Unit tests
+
+docs/                # Documentation assets
 ```
 
 ---
@@ -119,7 +125,7 @@ cd BookStore
 
 ### Configuration
 
-Update the `DefaultConnection` connection string in `appsettings.Development.json` or User Secrets.
+Update the `DefaultConnection` connection string in `appsettings.Development.json` or User Secrets. For online payments, configure `Paymob:BaseUrl`, `Paymob:PublicKey`, `Paymob:SecretKey`, and `Paymob:Hmac`.
 
 ### Database
 
@@ -135,7 +141,15 @@ dotnet run --project BookStore
 
 The application seeds default roles, an administrator account, and sample catalog data on first startup.
 
-For detailed setup instructions, see **docs/GETTING_STARTED_AND_CONFIGURATION.md**.
+For detailed setup instructions, see [**docs/GETTING_STARTED_AND_CONFIGURATION.md**](docs/GETTING_STARTED_AND_CONFIGURATION.md).
+
+### Tests
+
+```bash
+dotnet test
+```
+
+Runs the automated test suite (103 unit tests covering controllers, services, idempotency, and HMAC validators).
 
 ### Local Paymob Testing
 
@@ -166,15 +180,15 @@ Paymob
 The Development callback is intentionally disabled as a payment-confirmation
 mechanism outside the Development environment.
 
-> **Security boundary:** In Development, payment status can be processed from the Paymob browser callback because the real Paymob server-to-server webhook cannot reach localhost. Production payment confirmation must rely on the verified Paymob webhook and HMAC validation. The Development flow is a testing convenience, not production-grade payment verification. Keep `ASPNETCORE_ENVIRONMENT` set to `Production` in any deployed environment, and keep `Paymob:Hmac` / `Paymob:SecretKey` in user-secrets or environment variables (never in source control). The Development redirect is also HMAC-verified, so `Paymob:Hmac` must be configured locally.
+> **Security boundary:** In Development, payment status can be processed from the Paymob browser callback because the real Paymob server-to-server webhook cannot reach localhost. Production payment confirmation must rely on the verified Paymob webhook and HMAC validation. The Development flow is a testing convenience, not production-grade payment verification. Keep `ASPNETCORE_ENVIRONMENT` set to `Production` in any deployed environment, and keep `Paymob:PublicKey` / `Paymob:SecretKey` / `Paymob:Hmac` in user-secrets or environment variables (never in source control). The Development redirect is also HMAC-verified, so `Paymob:Hmac` must be configured locally.
 
 ---
 
 ## ☁️ Deployment
 
-BookStore is deployed to **Azure App Service** using **GitHub Actions**. Every push to the `main` branch automatically builds, runs the test suite, and deploys the application.
+BookStore is deployed to **MonsterASP.NET** (IIS shared hosting) using **GitHub Actions** and **Web Deploy (`msdeploy`)**. Every push to the `main` branch automatically builds, runs the test suite, and deploys the application while preserving server-side uploads (`wwwroot/Images`), runtime data (`App_Data`, `logs`), and `appsettings.Production.json`.
 
-See **docs/CI_CD_AND_DEPLOYMENT.md** for deployment details.
+See [**docs/CI_CD_AND_DEPLOYMENT.md**](docs/CI_CD_AND_DEPLOYMENT.md) for deployment details.
 
 ---
 
@@ -182,16 +196,16 @@ See **docs/CI_CD_AND_DEPLOYMENT.md** for deployment details.
 
 The `docs/` directory contains detailed documentation for:
 
-- Architecture
-- Getting Started
-- Business Rules
-- Authentication & Authorization
-- Database & Data Access
-- API & Integrations
-- Cross-Cutting Concerns
-- CI/CD & Deployment
-- Testing
-- Security
+- [Architecture](docs/ARCHITECTURE_OVERVIEW.md)
+- [Getting Started](docs/GETTING_STARTED_AND_CONFIGURATION.md)
+- [Business Rules](docs/FUNCTIONAL_FEATURES_AND_BUSINESS_RULES.md)
+- [Authentication & Authorization](docs/AUTHENTICATION_AND_AUTHORIZATION.md)
+- [Database & Data Access](docs/DATABASE_AND_DATA_ACCESS.md)
+- [API & Integrations](docs/API_AND_INTEGRATIONS_SPEC.md)
+- [Cross-Cutting Concerns](docs/CROSS_CUTTING_CONCERNS.md)
+- [CI/CD & Deployment](docs/CI_CD_AND_DEPLOYMENT.md)
+- [Testing](docs/TESTING_AND_QUALITY_ASSURANCE.md)
+- [Security](docs/SECURITY_AND_COMPLIANCE.md)
 
 ---
 
